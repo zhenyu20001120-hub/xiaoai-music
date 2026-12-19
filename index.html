@@ -1410,13 +1410,23 @@ async function refreshStatus(){
   }
   STATUS=r.data;
   var st=STATUS;
-  // seek 宽限：设备位置上报有延迟，短时间内用目标位置兜底，避免进度条/歌词弹回
+  // 用设备真实播放位置校准（plugin 的 position 是本地计时假进度，会和音乐脱节）
+  var seekingAge=_seeking.pos>=0?(Date.now()-_seeking.at):99999;
+  if(seekingAge>=2200){
+    try{
+      var rp=await postJSON('/local/realpos',{});
+      if(rp&&rp.ok&&rp.position>=0&&rp.position<=(st.duration||1e9)+2){
+        st.position=rp.position;
+      }
+    }catch(e){}
+  }
+  // seek 宽限：2.2 秒内用目标位置兜底，避免设备真实位置还没跟上时进度条/歌词弹回
   if(_seeking.pos>=0){
     var age=Date.now()-_seeking.at;
     if(age<2200 && st.position < _seeking.pos-2){
       st.position=Math.min(st.duration||1e9,_seeking.pos+age/1000);
     }else{
-      _seeking.pos=-1;   // 设备已跟上或超时，交还给真实上报
+      _seeking.pos=-1;
     }
   }
   // 底部信息
