@@ -1225,9 +1225,9 @@ function commitSeek(x){
   var dur=STATUS?STATUS.duration:0;
   if(!dur){toast('这首歌还在读取时长，稍后再拖');return}
   var pos=Math.round(ratioAt(x)*dur);
-  api('/player/seek',{method:'POST',body:{account_id:ACC,device_id:DEV,position:pos}}).then(function(r){
-    if(r.success){toast('已跳到 '+fmt(pos));setTimeout(refreshStatus,300)}
-    else{toast('拖动失败：'+(r.error==='current song does not support seeking'?'这首歌没有时长信息':'未知原因'));refreshStatus()}
+  postJSON('/local/seek',{position:pos}).then(function(j){
+    if(j&&j.ok){toast('已跳到 '+fmt(pos));setTimeout(refreshStatus,300)}
+    else{toast('拖动失败：'+((j&&j.error)||'未知原因'));refreshStatus()}
   });
 }
 var _lastSeekAt=0;
@@ -2173,10 +2173,13 @@ function renderLyric(){
     }).join('');
     body._built=LYRIC.sid;
     body.querySelectorAll('.lb-line').forEach(function(el){
-      el.onclick=function(){
+      el.onclick=function(e){
+        e.stopPropagation();
         var t=parseFloat(el.getAttribute('data-t'));
-        api('/player/seek',{method:'POST',body:{account_id:ACC,device_id:DEV,position:Math.round(t)}})
-          .then(function(r){if(r.success){toast('已跳到 '+fmt(t));setTimeout(refreshStatus,200)}});
+        postJSON('/local/seek',{position:Math.round(t)}).then(function(j){
+          if(j&&j.ok){toast('已跳到 '+fmt(t));setTimeout(refreshStatus,200)}
+          else toast('跳转失败：'+((j&&j.error)||'未知原因'));
+        });
       };
     });
     LYRIC.lastIdx=-1;
