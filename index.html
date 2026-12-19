@@ -1221,14 +1221,33 @@ var pg=document.getElementById('progBar');
 function evX(e){return (e.touches&&e.touches[0])?e.touches[0].clientX:((e.changedTouches&&e.changedTouches[0])?e.changedTouches[0].clientX:e.clientX)}
 function ratioAt(x){var r=pg.getBoundingClientRect();return Math.max(0,Math.min(1,(x-r.left)/r.width))}
 function paintAt(x){var f=ratioAt(x);document.getElementById('progFill').style.width=(f*100)+'%';document.getElementById('curTime').textContent=fmt(f*(STATUS?STATUS.duration:0))}
+/* 乐观 seek：进度条/时间/歌词三处立即同步，再多次校准，避免设备上报延迟造成弹回 */
+var _seeking={pos:-1,at:0};
+function paintProgress(pos){
+  var dur=(STATUS&&STATUS.duration)||0;
+  var pct=dur>0?Math.min(100,Math.max(0,pos/dur*100)):0;
+  document.getElementById('progFill').style.width=pct+'%';
+  document.getElementById('curTime').textContent=fmt(pos);
+}
+function seekTo(pos){
+  pos=Math.max(0,Math.round(pos));
+  var dur=(STATUS&&STATUS.duration)||0;
+  if(dur&&pos>dur)pos=dur;
+  _seeking={pos:pos,at:Date.now()};
+  if(STATUS)STATUS.position=pos;
+  paintProgress(pos);
+  if(LYRIC&&LYRIC.open){LYRIC.lastIdx=-1;renderLyric()}
+  return postJSON('/local/seek',{position:pos}).then(function(j){
+    if(j&&j.ok)toast('已跳到 '+fmt(pos));
+    else toast('跳转失败：'+((j&&j.error)||'未知原因'));
+    [250,900,1800].forEach(function(d){setTimeout(refreshStatus,d)});
+    return j;
+  });
+}
 function commitSeek(x){
   var dur=STATUS?STATUS.duration:0;
   if(!dur){toast('这首歌还在读取时长，稍后再拖');return}
-  var pos=Math.round(ratioAt(x)*dur);
-  postJSON('/local/seek',{position:pos}).then(function(j){
-    if(j&&j.ok){toast('已跳到 '+fmt(pos));setTimeout(refreshStatus,300)}
-    else{toast('拖动失败：'+((j&&j.error)||'未知原因'));refreshStatus()}
-  });
+  seekTo(Math.round(ratioAt(x)*dur));
 }
 var _lastSeekAt=0;
 function startDrag(e){dragging=true;paintAt(evX(e));if(e.cancelable)e.preventDefault()}
@@ -1391,6 +1410,15 @@ async function refreshStatus(){
   }
   STATUS=r.data;
   var st=STATUS;
+  // seek 宽限：设备位置上报有延迟，短时间内用目标位置兜底，避免进度条/歌词弹回
+  if(_seeking.pos>=0){
+    var age=Date.now()-_seeking.at;
+    if(age<2200 && st.position < _seeking.pos-2){
+      st.position=Math.min(st.duration||1e9,_seeking.pos+age/1000);
+    }else{
+      _seeking.pos=-1;   // 设备已跟上或超时，交还给真实上报
+    }
+  }
   // 底部信息
   var cs=st.current_song||{};var p=parseTitle(cs.title);
   document.getElementById('barTitle').textContent=p.title||'未在播放';
@@ -2176,10 +2204,7 @@ function renderLyric(){
       el.onclick=function(e){
         e.stopPropagation();
         var t=parseFloat(el.getAttribute('data-t'));
-        postJSON('/local/seek',{position:Math.round(t)}).then(function(j){
-          if(j&&j.ok){toast('已跳到 '+fmt(t));setTimeout(refreshStatus,200)}
-          else toast('跳转失败：'+((j&&j.error)||'未知原因'));
-        });
+        seekTo(t);
       };
     });
     LYRIC.lastIdx=-1;
