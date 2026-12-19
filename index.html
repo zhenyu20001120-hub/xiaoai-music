@@ -8,11 +8,14 @@
 :root{
   --red:#ec4141;--red-d:#d93b3b;--bg:#fff;--bg2:#f7f8fa;--bg3:#f0f1f4;
   --line:#e8e9ed;--txt:#333;--txt2:#666;--txt3:#a8abb3;--shadow:0 8px 32px rgba(0,0,0,.10);
+  --pw:360px;--grip-w:26px;--dock-reserve:0;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--txt);background:var(--bg);overflow:hidden;font-size:14px}
-.app{display:grid;grid-template-columns:220px 1fr;grid-template-rows:64px 1fr 84px;height:100vh;width:100vw;overflow:hidden}
+.app{display:grid;grid-template-columns:220px 1fr;grid-template-rows:64px 1fr 84px;height:100vh;width:100vw;overflow:hidden;transition:padding-right .28s ease}
+/* 右侧吸附抽屉常驻时，给主内容让出空间 */
+body.dock-reserve .app{padding-right:var(--dock-w,0px)}
 .icon{width:18px;height:18px;fill:currentColor;flex:none;vertical-align:middle}
 button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
 
@@ -170,13 +173,26 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .vol input{width:84px;accent-color:var(--red);cursor:pointer}
 .list-btn{display:flex;align-items:center}
 
-/* 播放列表抽屉 */
-.drawer{position:fixed;top:64px;right:0;bottom:84px;width:360px;background:#fff;box-shadow:var(--shadow);z-index:20;transform:translateX(100%);transition:transform .28s ease;display:flex;flex-direction:column;border-left:1px solid var(--line)}
-.drawer.open{transform:translateX(0)}
-.drawer-h{padding:20px 22px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+/* ===== 右边缘吸附抽屉（歌词 / 歌单 两层） ===== */
+.dock-rail{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:70;display:flex;flex-direction:column;gap:8px}
+.dock-grip{width:26px;height:62px;background:var(--red);color:#fff;border-radius:8px 0 0 8px;box-shadow:-2px 0 12px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;position:relative;transform:translateX(15px);transition:transform .22s ease,background .15s;opacity:.9;flex:none}
+body.dock-near .dock-grip, .dock-grip.on{transform:translateX(0);opacity:1}
+.dock-grip:hover,.dock-grip.on{background:var(--red-d)}
+.dock-grip span{writing-mode:vertical-rl;letter-spacing:2px;font-size:12px;font-weight:600}
+.dock-grip .gp{position:absolute;left:3px;bottom:5px;width:5px;height:5px;border-radius:50%;background:transparent}
+.dock-grip.pinned .gp{background:#ffe08a}
+.dock-panel{position:fixed;top:64px;right:0;bottom:84px;width:var(--pw);z-index:40;background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.14);border-left:1px solid var(--line);display:flex;flex-direction:column;visibility:hidden;transform:translateX(calc(100% + 30px));transition:transform .3s cubic-bezier(.2,.85,.25,1),visibility 0s .3s}
+.dock-panel.open{visibility:visible;transform:translateX(calc(-1 * var(--off,0px)));transition:transform .3s cubic-bezier(.2,.85,.25,1)}
+.dock-pin{margin-left:auto;width:26px;height:26px;border-radius:7px;background:var(--bg3);color:var(--txt3);font-size:14px;display:flex;align-items:center;justify-content:center;flex:none;margin-right:6px;line-height:1}
+.dock-pin:hover{background:#ffe6e6;color:var(--red)}
+.dock-pin.on{background:var(--red);color:#fff}
+.dock-panel .drawer-h .x{margin-left:0}
+.dock-lyric .dock-pin{background:rgba(255,255,255,.14);color:rgba(255,255,255,.7)}
+.dock-lyric .dock-pin:hover,.dock-lyric .dock-pin.on{background:var(--red);color:#fff}
+.drawer-h{padding:20px 16px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center}
 .drawer-h h3{font-size:16px}
 .drawer-h .sub{font-size:12px;color:var(--txt3);margin-left:10px;font-weight:400}
-.drawer-h .x{margin-left:auto;color:var(--txt3);font-size:20px;width:28px;height:28px;border-radius:50%}
+.drawer-h .x{color:var(--txt3);font-size:20px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
 .drawer-h .x:hover{background:var(--bg3)}
 .drawer-list{overflow-y:auto;flex:1;padding:8px 0}
 .ditem{display:flex;align-items:center;gap:10px;height:44px;padding:0 22px;cursor:pointer;font-size:13px}
@@ -191,23 +207,22 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .drawer-ops button{flex:1;height:30px;border-radius:15px;background:var(--bg2);color:var(--txt2);font-size:12px}
 .drawer-ops button:hover{background:#ffe6e6;color:var(--red)}
 
-/* 歌词浮层 */
-.lyric-mask{position:fixed;inset:0;background:rgba(20,20,24,.55);z-index:80;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
-.lyric-mask.show{display:flex}
-.lyric-box{width:min(520px,92vw);height:min(680px,84vh);background:linear-gradient(160deg,#2b2d33,#1a1b1f);border-radius:20px;box-shadow:0 24px 80px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden;position:relative;color:#fff}
-.lyric-box .lb-cover{position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(60px) brightness(.35);opacity:.6;transform:scale(1.3)}
-.lyric-box .lb-h{position:relative;display:flex;align-items:center;padding:22px 26px 12px}
-.lyric-box .lb-h .t{font-size:17px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:10px}
-.lyric-box .lb-h .a{font-size:12px;color:rgba(255,255,255,.6);margin-top:3px;font-weight:400}
-.lyric-box .lb-h .x{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:18px;flex:none;display:flex;align-items:center;justify-content:center}
-.lyric-box .lb-h .x:hover{background:rgba(255,255,255,.22)}
-.lyric-box .lb-body{position:relative;flex:1;overflow-y:auto;padding:20px 30px 40vh;scroll-behavior:smooth;mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 82%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 82%,transparent 100%)}
-.lyric-box .lb-body::-webkit-scrollbar{width:0}
-.lyric-box .lb-line{padding:11px 4px;font-size:15px;line-height:1.5;color:rgba(255,255,255,.42);cursor:pointer;transition:color .25s,font-size .25s;user-select:none}
-.lyric-box .lb-line.on{color:#fff;font-size:18px;font-weight:600;text-shadow:0 0 18px rgba(255,255,255,.35)}
-.lyric-box .lb-line .tr{display:block;font-size:.8em;color:rgba(255,255,255,.38);margin-top:3px}
-.lyric-box .lb-line.on .tr{color:rgba(255,255,255,.72)}
-.lyric-box .lb-empty{color:rgba(255,255,255,.5);text-align:center;margin-top:30%;font-size:14px;line-height:2;padding:0 20px}
+/* 歌词抽屉面板（右侧吸附第二层） */
+.dock-lyric{background:linear-gradient(160deg,#2b2d33,#1a1b1f);color:#fff;border-left:1px solid rgba(255,255,255,.1)}
+.dock-lyric .lb-cover{position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(60px) brightness(.35);opacity:.6;transform:scale(1.3);pointer-events:none}
+.dock-lyric .lb-h{position:relative;display:flex;align-items:center;padding:20px 16px 14px;gap:6px;border-bottom:1px solid rgba(255,255,255,.1)}
+.dock-lyric .lb-h>div:first-child{flex:1;min-width:0}
+.dock-lyric .lb-h .t{font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:2px}
+.dock-lyric .lb-h .a{font-size:12px;color:rgba(255,255,255,.6);margin-top:3px;font-weight:400}
+.dock-lyric .lb-h .x{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:18px;flex:none;display:flex;align-items:center;justify-content:center}
+.dock-lyric .lb-h .x:hover{background:rgba(255,255,255,.22)}
+.dock-lyric .lb-body{position:relative;flex:1;overflow-y:auto;padding:20px 24px 40vh;scroll-behavior:smooth;mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 82%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 82%,transparent 100%)}
+.dock-lyric .lb-body::-webkit-scrollbar{width:0}
+.dock-lyric .lb-line{padding:11px 4px;font-size:15px;line-height:1.5;color:rgba(255,255,255,.42);cursor:pointer;transition:color .25s,font-size .25s;user-select:none}
+.dock-lyric .lb-line.on{color:#fff;font-size:18px;font-weight:600;text-shadow:0 0 18px rgba(255,255,255,.35)}
+.dock-lyric .lb-line .tr{display:block;font-size:.8em;color:rgba(255,255,255,.38);margin-top:3px}
+.dock-lyric .lb-line.on .tr{color:rgba(255,255,255,.72)}
+.dock-lyric .lb-empty{color:rgba(255,255,255,.5);text-align:center;margin-top:30%;font-size:14px;line-height:2;padding:0 20px}
 .bar-lyric{font-size:14px;color:var(--txt2);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;margin-right:2px}
 .bar-lyric:hover{background:var(--bg3);color:var(--red)}
 .bar-lyric.on{color:var(--red)}
@@ -413,7 +428,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   #btnBridge{display:none}
   .mode-btn .mname{display:none}
   .bar-lyric{margin-right:0}
-  .lyric-box{width:94vw;height:86vh}
+  :root{--pw:min(94vw,420px)}
   .sr-view{padding:18px 16px 40px}
   .dv-quick button{padding:0 12px;font-size:12px}
 }
@@ -562,21 +577,25 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   </div>
 </div>
 
-<!-- 播放列表抽屉 -->
-<div class="drawer" id="drawer">
-  <div class="drawer-h"><h3>播放列表</h3><span class="sub" id="drawerSub"></span><button class="x" id="btnCloseDrawer">×</button></div>
-  <div class="drawer-ops" id="drawerOps"><button id="drawerClear">🗑 清空列表</button><button id="drawerShuffle">⤨ 打乱顺序</button></div>
-  <div class="drawer-list" id="drawerList"></div>
+<!-- 右边缘吸附把手（鼠标贴近右侧弹出） -->
+<div class="dock-rail" id="dockRail">
+  <button class="dock-grip" id="gripLyric" title="歌词：悬停拉出，点图钉固定"><span>词</span><i class="gp"></i></button>
+  <button class="dock-grip" id="gripList" title="歌单：悬停拉出，点图钉固定"><span>单</span><i class="gp"></i></button>
 </div>
 
-<!-- 歌词浮层 -->
-<div class="lyric-mask" id="lyricMask">
-  <div class="lyric-box">
-    <div class="lb-cover" id="lbCover"></div>
-    <div class="lb-h"><div><div class="t" id="lbTitle">未在播放</div><div class="a" id="lbArtist"></div></div><button class="x" id="lbClose">×</button></div>
-    <div class="lb-body" id="lbBody"></div>
-  </div>
-</div>
+<!-- 歌单抽屉（第一层，最靠右） -->
+<aside class="dock-panel" id="panePlaylist">
+  <div class="drawer-h"><h3>播放列表</h3><span class="sub" id="drawerSub"></span><button class="dock-pin" id="pinList" title="固定在右侧">📌</button><button class="x" id="btnCloseDrawer">×</button></div>
+  <div class="drawer-ops" id="drawerOps"><button id="drawerClear">🗑 清空列表</button><button id="drawerShuffle">⤨ 打乱顺序</button></div>
+  <div class="drawer-list" id="drawerList"></div>
+</aside>
+
+<!-- 歌词抽屉（第二层，叠在歌单左侧） -->
+<aside class="dock-panel dock-lyric" id="paneLyric">
+  <div class="lb-cover" id="lbCover"></div>
+  <div class="lb-h"><div><div class="t" id="lbTitle">未在播放</div><div class="a" id="lbArtist"></div></div><button class="dock-pin" id="pinLyric" title="固定在右侧">📌</button><button class="x" id="lbClose">×</button></div>
+  <div class="lb-body" id="lbBody"></div>
+</aside>
 <div class="toast" id="toast"></div>
 
 <!-- 自定义确认弹窗 -->
@@ -1253,17 +1272,93 @@ document.getElementById('btnHeart').onclick=function(){
   toggleLike(STATUS.current_song.id);
 };
 
-/* 播放列表抽屉 */
-document.getElementById('btnList').onclick=function(){renderDrawer();document.getElementById('drawer').classList.add('open')};
-document.getElementById('btnCloseDrawer').onclick=function(){document.getElementById('drawer').classList.remove('open')};
-// 点抽屉外面也能关
-document.addEventListener('click',function(e){
-  var dr=document.getElementById('drawer');
-  if(!dr||!dr.classList.contains('open'))return;
-  if(dr.contains(e.target))return;
-  if(e.target.closest&&e.target.closest('#btnList'))return;
-  dr.classList.remove('open');
+/* ===== 右边缘吸附抽屉：状态机 =====
+   规则：先拉出的贴最右（第一层），后拉出的依次叠在左侧。
+   固定(pin)的层常驻；未固定的层鼠标离开后自动收回。       */
+var _deskDock=window.innerWidth>900;   // 桌面端才默认常驻歌词；手机端收起靠把手唤出
+var DOCK={
+  order:_deskDock?['lyric']:[],  // 打开层叠放顺序：索引0=最靠右(第一层)，依次向左
+  open:{pl:false,lyric:_deskDock},
+  pin:{pl:false,lyric:_deskDock},
+  hover:{pl:false,lyric:false},
+  timers:{}
+};
+function dockPane(n){return document.getElementById(n==='pl'?'panePlaylist':'paneLyric')}
+function dockGrip(n){return document.getElementById(n==='pl'?'gripList':'gripLyric')}
+function dockPinBtn(n){return document.getElementById(n==='pl'?'pinList':'pinLyric')}
+function pwPx(){
+  var v=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pw'));
+  return isNaN(v)?360:v;
+}
+function dockDrop(n){var i=DOCK.order.indexOf(n);if(i>=0)DOCK.order.splice(i,1)}
+// 计算每层偏移：order 里索引0最靠右(offset 0)，越靠后越往左(offset 越大)
+function dockLayout(){
+  var W=pwPx()+2;
+  DOCK.order.forEach(function(n,i){
+    dockPane(n).style.setProperty('--off',(i*W)+'px');
+    dockPane(n).classList.add('open');
+  });
+  ['pl','lyric'].forEach(function(n){if(!DOCK.open[n])dockPane(n).classList.remove('open')});
+  LYRIC.open=!!DOCK.open.lyric;   // 与歌词渲染逻辑保持同步
+  document.getElementById('btnLyric').classList.toggle('on',DOCK.open.lyric);
+  // 预留空间：仅桌面端 + 固定层才让主内容让位；手机端一律覆盖式，不挤压内容
+  var pinned=DOCK.order.filter(function(n){return DOCK.pin[n]});
+  var reserve=(window.innerWidth>900&&pinned.length)?pinned.length*W:0;
+  document.documentElement.style.setProperty('--dock-w',reserve+'px');
+  document.body.classList.toggle('dock-reserve',reserve>0);
+  // UI 状态
+  ['pl','lyric'].forEach(function(n){
+    dockGrip(n).classList.toggle('on',DOCK.open[n]);
+    dockGrip(n).classList.toggle('pinned',DOCK.pin[n]);
+    var pb=dockPinBtn(n);pb.classList.toggle('on',DOCK.pin[n]);
+    pb.textContent=DOCK.pin[n]?'📌':'📍';
+    pb.title=DOCK.pin[n]?'已固定，点击取消固定':'点击固定在右侧';
+  });
+}
+function dockShow(n,pinIt){
+  clearTimeout(DOCK.timers[n]);
+  if(pinIt===true)DOCK.pin[n]=true;
+  DOCK.open[n]=true;
+  if(DOCK.order.indexOf(n)<0)DOCK.order.push(n);   // 新拉出的叠到最左
+  if(n==='pl')renderDrawer();
+  if(n==='lyric'){LYRIC.open=true;loadLyric();setTimeout(renderLyric,40)}
+  dockLayout();
+}
+function dockHide(n){
+  if(DOCK.pin[n])return;       // 固定的不自动收
+  clearTimeout(DOCK.timers[n]);
+  DOCK.timers[n]=setTimeout(function(){
+    if(DOCK.hover[n])return;
+    DOCK.open[n]=false;dockDrop(n);dockLayout();
+  },260);
+}
+function dockTogglePin(n){
+  DOCK.pin[n]=!DOCK.pin[n];
+  if(DOCK.pin[n])dockShow(n,true);
+  else dockLayout();
+  toast(DOCK.pin[n]?'已固定在右侧':'已取消固定，移开鼠标将自动收起');
+}
+function dockCloseForce(n){
+  clearTimeout(DOCK.timers[n]);
+  DOCK.pin[n]=false;DOCK.open[n]=false;DOCK.hover[n]=false;dockDrop(n);
+  dockLayout();
+}
+// 把手：贴近即弹出把手，悬停拉出对应层
+window.addEventListener('mousemove',function(e){
+  document.body.classList.toggle('dock-near',e.clientX>=window.innerWidth-30);
 });
+['pl','lyric'].forEach(function(n){
+  var g=dockGrip(n),p=dockPane(n);
+  g.addEventListener('mouseenter',function(){DOCK.hover[n]=true;dockShow(n)});
+  g.addEventListener('mouseleave',function(){DOCK.hover[n]=false;dockHide(n)});
+  // 只有未固定的层才响应面板进出（固定层常驻，不该被收走）
+  p.addEventListener('mouseenter',function(){DOCK.hover[n]=true;if(!DOCK.pin[n])dockShow(n)});
+  p.addEventListener('mouseleave',function(){DOCK.hover[n]=false;dockHide(n)});
+  g.addEventListener('click',function(e){e.stopPropagation();dockTogglePin(n)});
+  dockPinBtn(n).addEventListener('click',function(e){e.stopPropagation();dockTogglePin(n)});
+});
+document.getElementById('btnList').onclick=function(){dockShow('pl',true)};
+document.getElementById('btnCloseDrawer').onclick=function(){dockCloseForce('pl')};
 function renderDrawer(){
   var d=document.getElementById('drawerList');d.innerHTML='';
   document.getElementById('drawerSub').textContent=SONGS.length+' 首';
@@ -2102,19 +2197,9 @@ LYRIC.currentIdx=function(){
   for(var i=0;i<LYRIC.lines.length;i++){if(LYRIC.lines[i].t<=pos+0.25)idx=i;else break}
   return idx;
 };
-function toggleLyric(){
-  LYRIC.open=!LYRIC.open;
-  document.getElementById('lyricMask').classList.toggle('show',LYRIC.open);
-  document.getElementById('btnLyric').classList.toggle('on',LYRIC.open);
-  if(LYRIC.open){loadLyric();setTimeout(renderLyric,50)}
-}
-document.getElementById('btnLyric').onclick=toggleLyric;
-document.getElementById('lbClose').onclick=function(){
-  LYRIC.open=false;
-  document.getElementById('lyricMask').classList.remove('show');
-  document.getElementById('btnLyric').classList.remove('on');
-};
-document.getElementById('lyricMask').addEventListener('click',function(e){if(e.target===this)document.getElementById('lbClose').click()});
+// 底部歌词按钮：切换歌词层固定状态
+document.getElementById('btnLyric').onclick=function(){dockTogglePin('lyric')};
+document.getElementById('lbClose').onclick=function(){dockCloseForce('lyric')};
 // 切歌时自动重载歌词
 var _lastLyricSid='';
 function lyricWatch(){
@@ -2284,6 +2369,7 @@ document.getElementById('quickSimilar').onclick=function(){quickPlay('similar')}
 
 /* ============ 启动 ============ */
 (async function init(){
+  dockLayout();                       // 应用右侧抽屉默认状态（歌词常驻）
   var ok=await ensureToken();
   if(!ok||!TOKEN){showOffline('无法自动登录');return}
   // 心跳探测
