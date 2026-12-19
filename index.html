@@ -263,6 +263,14 @@ body.dock-near .dock-grip, .dock-grip.on{transform:translateX(0);opacity:1}
 .cfm-box .cfm-b button{flex:1;height:38px;border-radius:19px;font-size:13px;font-weight:600}
 .cfm-box .cfm-cancel{background:var(--bg3);color:var(--txt2)}
 .cfm-box .cfm-ok{background:var(--red);color:#fff}
+.nope-box{width:min(430px,92vw)}
+.nope-box .cfm-m{max-height:56vh;overflow:auto}
+.nope-cur{font-size:13px;color:var(--txt);line-height:1.65;margin-bottom:10px}
+.nope-h{margin:8px 0 4px;font-weight:700;font-size:12.5px}
+.nope-h.ok{color:#2e7d32}
+.nope-h.bad{color:#c62828}
+.nope-list{font-size:12.5px;line-height:1.85;color:var(--txt2)}
+.nope-list.nope-bad{color:#9a6a6a;word-break:break-word}
 
 /* 提示 */
 .toast{position:fixed;top:80px;left:50%;transform:translateX(-50%) translateY(-10px);background:rgba(40,40,45,.94);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:50;opacity:0;transition:.25s;pointer-events:none}
@@ -604,6 +612,21 @@ body.dock-near .dock-grip, .dock-grip.on{transform:translateX(0);opacity:1}
     <div class="cfm-t" id="cfmTitle">确认操作</div>
     <div class="cfm-m" id="cfmMsg"></div>
     <div class="cfm-b"><button class="cfm-cancel" id="cfmCancel">取消</button><button class="cfm-ok" id="cfmOk">确定</button></div>
+  </div>
+</div>
+
+<!-- 设备不支持跳转提示：绝不假装跳转，直接告诉用户换哪些设备 -->
+<div class="cfm-mask" id="nopeMask">
+  <div class="cfm-box nope-box">
+    <div class="cfm-t">本设备不支持跳转播放</div>
+    <div class="cfm-m">
+      <div id="nopeCur" class="nope-cur"></div>
+      <div class="nope-h ok">✅ 支持跳转的设备（走 URL 推流）</div>
+      <div class="nope-list">Xiaomi Sound 2 Pro（OH1P）<br>Xiaomi Sound 2 Max（OH1M）<br>小爱音箱 Art / Art 电池版（L09A / L09B）<br>小米 AI 音箱（S12 / S12A）<br>小爱音箱 mini（LX01）<br>小爱音箱 万能遥控版（LX5A）<br>Redmi 小爱音箱 Play（L07A）<br>其它未在下方名单里的小爱音箱</div>
+      <div class="nope-h bad">❌ 当前插件默认走“音乐 API 点播”、只能从头播的型号</div>
+      <div class="nope-list nope-bad">L05C、X08C、X08E、X8F、X4B、LX05、OH2、OH2P、OH11、X6A、LX04、L05B、LX06、L06A、X08A、X10A、L15A、L16A、L17A</div>
+    </div>
+    <div class="cfm-b"><button class="cfm-cancel" id="nopeSnooze">下周再提醒</button><button class="cfm-ok" id="nopeOk">知道了</button></div>
   </div>
 </div>
 
@@ -1247,8 +1270,48 @@ function seekTo(pos){
 function commitSeek(x){
   var dur=STATUS?STATUS.duration:0;
   if(!dur){toast('这首歌还在读取时长，稍后再拖');return}
-  seekTo(Math.round(ratioAt(x)*dur));
+  requestSeek(Math.round(ratioAt(x)*dur));
 }
+
+/* ===== 设备能力闸门：不支持 seek 的型号绝不假装跳转 =====
+   小爱插件默认把部分型号(qu)走 player_play_music 点播，只能从头播；
+   这些设备上拖进度条/点歌词一律不跳、不改歌词高亮，直接提示可换哪些设备。 */
+var DEVINFO={loaded:false,supported:false,hardware:'',name:''};
+var MUSIC_API_HW={X08C:1,X08E:1,X8F:1,X4B:1,LX05:1,OH11:1,OH2:1,OH2P:1,X6A:1,LX04:1,L05B:1,L05C:1,LX06:1,L06A:1,X08A:1,X10A:1,L15A:1,L16A:1,L17A:1};
+async function ensureDeviceInfo(){
+  if(DEVINFO.loaded) return DEVINFO;
+  var j=await postJSON('/local/deviceinfo',{});
+  if(j&&j.ok){
+    DEVINFO={loaded:true,supported:!!j.supported,hardware:(j.hardware||'').toUpperCase(),name:j.name||''};
+  }
+  return DEVINFO;
+}
+function showNoSeek(info){
+  var until=0;
+  try{until=+(localStorage.getItem('seek_snooze_until')||0)}catch(e){}
+  if(Date.now()<until){
+    toast('本设备不支持跳转（已设置下周再提醒）');
+    return;
+  }
+  var hw=(info&&info.hardware)||'';
+  var nm=(info&&info.name)||'当前小爱音箱';
+  document.getElementById('nopeCur').textContent='当前设备：'+nm+(hw?'（'+hw+'）':'')+'，只能从头播放，不支持跳到指定歌词或拖动进度。';
+  document.getElementById('nopeMask').classList.add('show');
+}
+function requestSeek(pos){
+  ensureDeviceInfo().then(function(info){
+    if(info&&info.supported){ seekTo(pos); return; }
+    if(STATUS) paintProgress(STATUS.position||0);   // 进度条/时间立即还原成真实位置，一个字都不许假跳
+    showNoSeek(info);
+  });
+}
+document.getElementById('nopeOk').onclick=function(){document.getElementById('nopeMask').classList.remove('show')};
+document.getElementById('nopeSnooze').onclick=function(){
+  try{localStorage.setItem('seek_snooze_until',String(Date.now()+7*86400000))}catch(e){}
+  document.getElementById('nopeMask').classList.remove('show');
+  toast('已设置：下周再提醒');
+};
+document.getElementById('nopeMask').addEventListener('click',function(e){if(e.target===this)this.classList.remove('show')});
 var _lastSeekAt=0;
 function startDrag(e){dragging=true;paintAt(evX(e));if(e.cancelable)e.preventDefault()}
 function moveDrag(e){if(!dragging)return;paintAt(evX(e));if(e.cancelable)e.preventDefault()}
@@ -2214,7 +2277,7 @@ function renderLyric(){
       el.onclick=function(e){
         e.stopPropagation();
         var t=parseFloat(el.getAttribute('data-t'));
-        seekTo(t);
+        requestSeek(t);
       };
     });
     LYRIC.lastIdx=-1;
@@ -2416,6 +2479,7 @@ document.getElementById('quickSimilar').onclick=function(){quickPlay('similar')}
   document.getElementById('offline').classList.remove('show');
   await loadPlaylists();
   loadLikes();                        // 我喜欢（红心）状态，后台拉，不阻塞
+  ensureDeviceInfo();                 // 设备型号能力（能否拖进度/点歌词跳转），后台拉
   loadCovers();                       // 封面后台拉，不阻塞首屏
   // 默认选中：?pl= 指定 > 上次的歌单 > 第一个有歌的歌单
   var qpl=parseInt(qs.get('pl')||'0',10);
